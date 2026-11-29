@@ -376,32 +376,8 @@ private val SheetShadow = androidx.compose.ui.graphics.Color(0x2E14161A)
  * in progress, the accessibility service is off, nobody is signed in, the plan is paused after a usage limit, or the
  * light model call fails or takes over 4 seconds. Only the screen's text goes to the model (never a screenshot).
  */
-private suspend fun loadSuggestions(): AssistSuggestions {
-    val none = AssistSuggestions.NONE
-    return try {
-        if (AppGraph.settings.assistAction.first() != AssistAction.SUGGEST) return none
-        if (AppGraph.runner.running.value) return none
-        val service = PhoneUseAccessibilityService.instance ?: return none
-        // The tree read and sign-in count toward the same 4 s budget as the model call.
-        AssistSuggester.suggest {
-            val backend = AppGraph.runner.automaticBackend() ?: return@suggest null
-            val screen = withContext(Dispatchers.Default) {
-                val bounds = service.getSystemService(WindowManager::class.java).currentWindowMetrics.bounds
-                TreeCompressor.compress(AccessibilityTreeReader(service).snapshot(bounds.width(), bounds.height())).text
-            }
-            // A light call: the light preset, effort low, never the priority tier, whatever the chat uses.
-            val model = backend.client(
-                ModelOptions(backend.lightModel ?: AppGraph.settings.model.first(), fast = false, effort = "low"),
-                AppGraph.http,
-            )
-            model to screen
-        }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        none
-    }
-}
+// Automatic suggestions must not read or transmit a screen before executor-session consent.
+private suspend fun loadSuggestions(): AssistSuggestions = AssistSuggestions.NONE
 
 @Composable
 private fun SuggestionRow(s: AssistSuggestion, onClick: () -> Unit) {
