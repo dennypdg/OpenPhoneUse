@@ -35,7 +35,7 @@ class AndroidPhotoSource(private val context: Context) : PhotoSource {
     private fun granted(p: String) = context.checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
 
     // Partial access (Android 14 "selected photos") counts: queries then see only those.
-    override fun canRead() = readPermissions.any { granted(it) } || Environment.isExternalStorageManager()
+    override fun canRead() = readPermissions.any { granted(it) }
 
     override fun canReadLocation() = granted(Manifest.permission.ACCESS_MEDIA_LOCATION)
 

@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, tna/hardened-v0.1]
   pull_request:
 
 concurrency:
@@ -27,6 +27,13 @@ jobs:
       # Also checks that gradle-wrapper.jar is an official Gradle release.
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1.6.4.1.6.4.1
 
+      - uses: android-actions/setup-android@v3
+      - name: Install compile SDK
+        run: sdkmanager "platforms;android-37" "build-tools;37.0.0"
+
+      - name: Permission inspector regression
+        run: python3 -m unittest discover -s scripts -p 'test_*.py'
+
       # lintRelease catches checks that only fail in a release build; it needs no signing key.
       - name: Unit tests, lint and debug build
         run: ./gradlew testDebugUnitTest lintDebug lintRelease assembleDebug --console=plain
@@ -48,3 +55,24 @@ jobs:
             app/build/reports/lint-results-debug.html
             app/build/reports/lint-results-release.html
           if-no-files-found: ignore
+
+      - name: Inspect APK permissions and signing identity
+        run: |
+          mkdir -p app/build/security
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          python3 scripts/inspect_apk.py "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" "$APK" > app/build/security/manifest-report.txt
+          sha256sum "$APK" > app/build/security/apk-sha256.txt
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose --print-certs "$APK" > app/build/security/signing-certificate.txt
+          cat app/build/security/apk-sha256.txt app/build/security/signing-certificate.txt
+
+      - name: Upload review APK and evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: tna-hardened-debug-${{ github.sha }}
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            app/build/security/
+            app/build/reports/tests/
+            app/build/reports/lint-results-*.html
+          if-no-files-found: warn

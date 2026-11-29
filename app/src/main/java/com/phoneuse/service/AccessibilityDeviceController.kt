@@ -48,6 +48,9 @@ import java.io.ByteArrayOutputStream
 import java.net.URISyntaxException
 
 import kotlin.coroutines.resume
+import com.phoneuse.security.MobilePolicy
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 /**
  * @param service accepted for API symmetry only; the live instance is read from
@@ -57,6 +60,13 @@ import kotlin.coroutines.resume
 class AccessibilityDeviceController(
     @Suppress("unused") service: PhoneUseAccessibilityService? = null,
 ) : DeviceController {
+
+    /** Defense at the Android boundary also covers attachment/assistant capture callers. */
+    private suspend fun requireEligibleForeground() {
+        currentCoroutineContext().ensureActive()
+        val pkg = service().rootInActiveWindow?.packageName?.toString()
+        check(MobilePolicy.eligible(pkg)) { "TNA: foreground application denied" }
+    }
 
     @Volatile
     var overlay: OverlayHooks? = null
@@ -117,6 +127,7 @@ class AccessibilityDeviceController(
     }
 
     override suspend fun snapshot(): ScreenSnapshot {
+        requireEligibleForeground()
         val s = service()
         val kept = settledSample
         settledSample = null
@@ -236,6 +247,7 @@ class AccessibilityDeviceController(
     }
 
     private suspend fun capture(copyPixels: Boolean): ShotResult {
+        requireEligibleForeground()
         val s = service()
         val run: suspend () -> ShotResult = {
             val first = takeScreenshotOnce(s, copyPixels)
@@ -286,16 +298,19 @@ class AccessibilityDeviceController(
         }
 
     override suspend fun tap(x: Int, y: Int): Boolean {
+        requireEligibleForeground()
         overlay?.showTouch(x, y)
         return passThrough(x, y) { dispatch(point(x, y, TAP_MS), TAP_MS) }
     }
 
     override suspend fun longPress(x: Int, y: Int): Boolean {
+        requireEligibleForeground()
         overlay?.showTouch(x, y, long = true)
         return passThrough(x, y) { dispatch(point(x, y, LONG_PRESS_MS), LONG_PRESS_MS) }
     }
 
     override suspend fun click(node: UiNode, long: Boolean): Boolean {
+        requireEligibleForeground()
         val live = AccessibilityTreeReader(service()).resolve(node) ?: return false
         val action = if (long) AccessibilityNodeInfo.ACTION_LONG_CLICK else AccessibilityNodeInfo.ACTION_CLICK
         var cur: AccessibilityNodeInfo? = live
@@ -312,12 +327,14 @@ class AccessibilityDeviceController(
     }
 
     override suspend fun swipe(x1: Int, y1: Int, x2: Int, y2: Int, durationMs: Long): Boolean {
+        requireEligibleForeground()
         val g = keepOffEdges(service(), EdgeGuard.Stroke(x1, y1, x2, y2))
         overlay?.showTouch(g.x1, g.y1, g.x2, g.y2)
         return passThrough(g.x1, g.y1) { dispatch(line(g.x1, g.y1, g.x2, g.y2, durationMs), durationMs) }
     }
 
     override suspend fun pinch(x: Int, y: Int, zoomIn: Boolean, durationMs: Long): Boolean {
+        requireEligibleForeground()
         val e = edges(service())
         val (a, b) = EdgeGuard.pinch(x, y, zoomIn, e.width, e.height, e.side, e.top, e.bottom)
         overlay?.showTouch(a.x1, a.y1, a.x2, a.y2)
@@ -330,6 +347,7 @@ class AccessibilityDeviceController(
     override fun planTwoFingerSwipe(x1: Int, y1: Int, x2: Int, y2: Int) = edges(service()).twoFingerSwipe(x1, y1, x2, y2)
 
     override suspend fun executeTwoFinger(plan: TwoFingerGesture, durationMs: Long): Boolean {
+        requireEligibleForeground()
         // Refuse a plan if the display changed during confirmation and would now move either contact.
         val paths = when (plan) {
             is TwoFingerGesture.Rotation -> {
@@ -435,6 +453,7 @@ class AccessibilityDeviceController(
     }
 
     override suspend fun setText(node: UiNode, text: String): Boolean {
+        requireEligibleForeground()
         val s = service()
         val reader = AccessibilityTreeReader(s)
         val args = Bundle().apply {
@@ -459,11 +478,13 @@ class AccessibilityDeviceController(
     }
 
     override suspend fun imeEnter(node: UiNode): Boolean {
+        requireEligibleForeground()
         val live = AccessibilityTreeReader(service()).resolve(node) ?: return false
         return live.performAction(AccessibilityAction.ACTION_IME_ENTER.id)
     }
 
     override suspend fun scroll(node: UiNode?, direction: String): Boolean {
+        requireEligibleForeground()
         val s = service()
         if (direction !in DIRECTIONS) return false
         if (node != null) {
@@ -535,6 +556,8 @@ class AccessibilityDeviceController(
     }
 
     override suspend fun launchApp(packageName: String, fresh: Boolean): Boolean {
+        currentCoroutineContext().ensureActive()
+        if (!MobilePolicy.eligible(packageName)) return false
         val s = service()
         val intent = s.packageManager.getLaunchIntentForPackage(packageName) ?: return false
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -548,27 +571,7 @@ class AccessibilityDeviceController(
      * own screens or files ([OpenUriPolicy]); an intent: URI loses its selector, clip data and launch flags (no
      * FLAG_GRANT_* that would hand our files to another app).
      */
-    override suspend fun openUri(uri: String): Boolean {
-        val s = service()
-        if (OpenUriPolicy.refusal(uri, s.packageName) != null) return false
-        val intent = try {
-            when {
-                uri.startsWith("intent:") -> Intent.parseUri(uri, Intent.URI_INTENT_SCHEME).apply {
-                    selector = null
-                    clipData = null
-                }
-                SETTINGS_ACTION.matches(uri) -> Intent(uri)
-                else -> Intent(Intent.ACTION_VIEW, Uri.parse(uri))
-            }
-        } catch (_: URISyntaxException) {
-            return false
-        }
-        // Checked again on the parsed intent, whatever spelling the URI used.
-        if (intent.component?.packageName == s.packageName || intent.`package` == s.packageName) return false
-        if (intent.data?.authority?.startsWith(s.packageName) == true) return false
-        intent.flags = OpenUriPolicy.launchFlags(intent.action)
-        return start(s, intent)
-    }
+    override suspend fun openUri(uri: String): Boolean = false
 
     private fun start(s: PhoneUseAccessibilityService, intent: Intent): Boolean =
         try {

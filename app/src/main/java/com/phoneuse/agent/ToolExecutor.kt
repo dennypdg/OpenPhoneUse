@@ -24,6 +24,10 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlin.math.hypot
+import com.phoneuse.security.MobilePolicy
+import com.phoneuse.security.MobileSession
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 data class ToolResult(
     val output: String,
@@ -93,6 +97,19 @@ class ToolExecutor(
     /** Builds the run's tool modules; tests may add one (see [ToolRegistry] for adding a module for real). */
     registry: (ToolDeps) -> List<ToolModule> = ToolRegistry::modules,
 ) {
+    private val hardened = appContext != null
+    private val mobileSession = MobileSession()
+    fun revokeMobileSession() = mobileSession.stop()
+
+    private suspend fun authorizePackage(pkg: String?): Boolean {
+        currentCoroutineContext().ensureActive()
+        if (!MobilePolicy.eligible(pkg)) return false
+        if (mobileSession.authorized(pkg)) return true
+        if (!gate.confirm(RiskCategory.SECURITY, "Izinkan aplikasi $pkg hanya untuk sesi ini?")) return false
+        currentCoroutineContext().ensureActive()
+        return mobileSession.allow(pkg!!)
+    }
+
     /**
      * The gate for every confirmation the setting may skip; send_sms keeps [gate] (it always asks). Decided at each
      * confirmation: a card is skipped only while the switch is off, the user wrote the request, the history is clean
@@ -100,7 +117,7 @@ class ToolExecutor(
      * switch (its only skip is its own [fixedSend] match; the runner also passes confirmSend for every routine).
      */
     private val confirming: UserGate = ConfirmPolicyGate(gate) {
-        confirmSend || !trustUserAuthorized || historyTainted || runThirdParty || fixedSend != null
+        hardened || confirmSend || !trustUserAuthorized || historyTainted || runThirdParty || fixedSend != null
     }
     /** Third-party text entered this run itself (history aside). */
     @Volatile private var runThirdParty = false
@@ -266,7 +283,7 @@ class ToolExecutor(
 
     suspend fun observe(): ToolResult {
         markThirdParty()
-        return screenResult("", refresh())
+        return try { screenResult("", refresh()) } catch (e: StepFail) { error("TNA: layar diblokir") }
     }
 
     /**
@@ -289,7 +306,16 @@ class ToolExecutor(
     private suspend fun executeInner(call: InputItem.FunctionCall, current: CompressedScreen?): ToolResult =
         try {
             if (current != null && call.name in SCREEN_TOOLS && interruptedSinceRead()) return interrupted()
+            currentCoroutineContext().ensureActive()
             val args = parseArgs(call.argumentsJson)
+            if (hardened) {
+                val name = call.name
+                if (name == "open_app") {
+                    if (!authorizePackage(args.str("package"))) return error("TNA: aplikasi tidak diizinkan")
+                } else if (name !in MobilePolicy.local && name !in MobilePolicy.screen && name != "press_key") {
+                    return error("TNA: tool belum diizinkan; lakukan manual")
+                }
+            }
             if (call.name in TWO_FINGER_TOOLS) checkGestureTarget(args)
             if (current == null && call.name in SCREEN_TOOLS) markThirdParty()
             if (current == null && call.name in SCREEN_TOOLS && namesSpot(call.name, args)) {
@@ -384,7 +410,29 @@ class ToolExecutor(
         screenOrNull: CompressedScreen?,
         live: CompressedScreen? = null,
     ): String? {
+        currentCoroutineContext().ensureActive()
         actedOn = null
+        if (hardened) {
+            if (tool == "open_uri") throw StepFail("TNA: tautan eksternal diblokir")
+            if (tool == "open_app") {
+                if (!authorizePackage(args.str("package"))) throw StepFail("TNA: aplikasi tidak diizinkan")
+            } else {
+                val now = readNow()
+                if (!mobileSession.authorized(now.packageName)) throw StepFail("TNA: sesi tidak diizinkan")
+                if (tool == "press_key" && args.str("key") !in setOf("back", "home")) throw StepFail("TNA: tombol sistem diblokir")
+                val node = args.int("index")?.let { now.elements[it] }
+                if (node?.password == true) throw StepFail("TNA: kolom kredensial diblokir")
+                if (MobilePolicy.needsApproval(tool, now.text, editable = node?.editable == true, checkable = node?.checkable == true)) {
+                    // Exact arguments are visible only in the local human card, never audit logging.
+                    if (!gate.confirm(RiskCategory.CHANGE, "Persetujuan sekali: $tool pada ${now.packageName}\n$args")) return null
+                    currentCoroutineContext().ensureActive()
+                    val fresh = readNow()
+                    if (fresh.text != now.text || fresh.elements != now.elements) throw StaleTarget(fresh)
+                    if (!mobileSession.authorized(fresh.packageName)) throw StepFail("TNA: sesi dicabut")
+                }
+            }
+        }
+        currentCoroutineContext().ensureActive()
         when (tool) {
             "tap", "long_press" -> {
                 val seen = need(screenOrNull)
@@ -1017,7 +1065,9 @@ class ToolExecutor(
 
     /** Reuse a checked read only while the complete tree, including window IDs and bounds, still matches. */
     private suspend fun readTree(): CompressedScreen {
+        currentCoroutineContext().ensureActive()
         val tree = device.snapshot()
+        if (hardened && !authorizePackage(tree.packageName)) throw StepFail("TNA: aplikasi tidak diizinkan")
         val previous = lastRead
         if (previous != null && previous.session == seenInterruptions && !tree.truncated &&
             tree.packageName != null && tree.roots.isNotEmpty() && previous.tree == tree
@@ -1062,6 +1112,7 @@ class ToolExecutor(
         screen: CompressedScreen, capture: Capture, retryFor: String? = null,
     ): Pair<CompressedScreen, ByteArray?> {
         val pkg = screen.packageName
+        if (hardened && !mobileSession.authorized(pkg)) throw WithheldScreen(screen)
         val read = lastRead
         read?.captureSucceeded = false
         if (protectedApps[pkg] == true) throw WithheldScreen(screen)

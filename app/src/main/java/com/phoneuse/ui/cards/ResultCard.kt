@@ -138,7 +138,7 @@ fun rememberCardActionRunner(onPrompt: (String) -> Unit): (CardAction) -> Unit {
                     Toast.makeText(context, tr("Turn on OpenPhoneUse in the list", "목록에서 OpenPhoneUse를 켜 주세요"), Toast.LENGTH_LONG).show()
                     try {
                         pendingAccess = request.label
-                        settingsLauncher.launch(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                        Unit // TNA: notification listener removed
                     } catch (e: ActivityNotFoundException) {
                         pendingAccess = null
                         openPermissionSettings(context, request)

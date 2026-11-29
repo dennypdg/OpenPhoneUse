@@ -29,7 +29,7 @@ data class PermissionStatus(
 
 /** The permission checklist of the settings screen: what is granted, and where to grant it. */
 object Permissions {
-    fun check(context: Context): List<PermissionStatus> = PermissionKey.entries.map { status(context, it) }
+    fun check(context: Context): List<PermissionStatus> = PermissionKey.entries.filter { it !in setOf(PermissionKey.ALL_FILES, PermissionKey.NOTIFICATION_ACCESS) }.map { status(context, it) }
 
     fun status(context: Context, key: PermissionKey): PermissionStatus = when (key) {
         PermissionKey.ACCESSIBILITY -> PermissionStatus(
@@ -37,7 +37,7 @@ object Permissions {
             tr("If OpenPhoneUse is greyed out in the list: Settings › Apps › OpenPhoneUse › top-right ⋮ › Allow restricted settings, then turn it on again.", "목록에서 OpenPhoneUse가 회색으로 막혀 있으면: 설정 › 애플리케이션 › OpenPhoneUse › 오른쪽 위 ⋮ › ‘제한된 설정 허용’ 후 다시 켜 주세요."),
         )
         PermissionKey.ALL_FILES -> PermissionStatus(
-            key, tr("All files access", "모든 파일 접근"), tr("Tidies your Downloads and Photos folders", "다운로드·사진 폴더를 정리해요"), Environment.isExternalStorageManager(), null,
+            key, tr("All files access", "모든 파일 접근"), tr("Tidies your Downloads and Photos folders", "다운로드·사진 폴더를 정리해요"), false, "Gunakan pemilih berkas Android",
         )
         PermissionKey.NOTIFICATIONS -> PermissionStatus(
             key, tr("Notifications", "알림"), tr("Tells you the result even when the app is closed", "앱을 닫아도 작업 결과를 알려줘요"),
@@ -75,21 +75,12 @@ object Permissions {
         val pkg = Uri.parse("package:${context.packageName}")
         val candidates = when (key) {
             PermissionKey.ACCESSIBILITY -> listOf(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-            PermissionKey.ALL_FILES -> listOf(
-                Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, pkg),
-                Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION),
-            )
+            PermissionKey.ALL_FILES -> emptyList()
             PermissionKey.NOTIFICATIONS -> listOf(
                 Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
                 Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg),
             )
-            PermissionKey.NOTIFICATION_ACCESS -> listOf(
-                Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(
-                    Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME,
-                    ComponentName(context, PhoneUseNotificationListener::class.java).flattenToString(),
-                ),
-                Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS),
-            )
+            PermissionKey.NOTIFICATION_ACCESS -> emptyList()
             PermissionKey.ASSISTANT -> listOf(
                 Intent(Settings.ACTION_VOICE_INPUT_SETTINGS),
                 Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS),
