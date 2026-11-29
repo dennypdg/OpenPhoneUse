@@ -307,12 +307,16 @@ class AgentRunner(
         return true
     }
 
+    @Volatile private var mobileExecutor: ToolExecutor? = null
+
     fun stop() {
+        mobileExecutor?.revokeMobileSession()
         job?.cancel()
     }
 
     /** Stops the run and waits until it has ended: its reply, memories and tips are written (or dropped) by then. */
     suspend fun stopAndWait() {
+        mobileExecutor?.revokeMobileSession()
         job?.cancelAndJoin()
     }
 
@@ -342,6 +346,8 @@ class AgentRunner(
         try {
             runBody(st, conversationId, text, source, overlay, attachments, routine, suggested)
         } finally {
+            st.runExecutor?.revokeMobileSession()
+            mobileExecutor = null
             st.watcher?.cancel()
             val runJob = currentCoroutineContext().job
             withContext(NonCancellable) {
@@ -509,11 +515,7 @@ class AgentRunner(
                             TimedUserGate(gate, TimedUserGate.ROUTINE_TIMEOUT_MS)
                         }
                     },
-                    if (Environment.isExternalStorageManager()) {
-                        FileTools(Environment.getExternalStorageDirectory(), AndroidExifReader())
-                    } else {
-                        null
-                    },
+                    null,
                     trustUserAuthorized = source.trustsUserAuthorized(routine) && !suggested,
                     memory = policy.access(memories, conversationSearch, id, title),
                     // A side-button suggestion's text was written from the screen: it never counts as typed.
@@ -535,6 +537,7 @@ class AgentRunner(
                     // so is a run with MCP tools, whose descriptions the server wrote (and may change any time).
                     if (routine?.thirdParty == true || suggested || hasMcpTools(connectorTools)) it.markThirdParty()
                     st.runExecutor = it
+                    mobileExecutor = it
                 },
                 queue,
                 instructions = instructions,

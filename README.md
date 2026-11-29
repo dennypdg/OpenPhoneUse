@@ -1,3 +1,5 @@
+> **TNA hardened review branch — not a production release.** Use only the APK and evidence supplied for [draft PR #1](https://github.com/dennypdg/OpenPhoneUse/pull/1). Eligible apps are calculator, calendar and Maps, with consent per session. External URIs, batches, connectors and unreviewed phone/file tools are disabled. The upstream capability descriptions below are historical and do not override these restrictions. Runtime security is NOT VERIFIED.
+
 <p align="center"><b>English</b> | <a href="README.ko.md">한국어</a> | <a href="README.ja.md">日本語</a> | <a href="README.zh-CN.md">简体中文</a></p>
 
 <p align="center">
@@ -94,17 +96,12 @@ In apps that support two-finger gestures, the agent can pinch to zoom, adjust it
 
 ## Install
 
-<table>
-<tr>
-<td align="center" width="170"><a href="https://github.com/joungminsung/openphoneuse/releases/latest/download/OpenPhoneUse.apk"><img src="docs/media/download-qr.png" alt="QR code that downloads the APK" width="140"></a></td>
-<td><a href="https://github.com/joungminsung/openphoneuse/releases/latest/download/OpenPhoneUse.apk"><img src="https://img.shields.io/badge/Download_APK-Android_11%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Download the APK" height="44"></a><br><br><b>On your phone:</b> tap the button.<br><b>On a computer:</b> scan the code with your phone's camera.<br><br><sub>Always the latest version, about 70 MB. <a href="https://github.com/joungminsung/openphoneuse/releases">All versions and checksums</a>.</sub></td>
-</tr>
-</table>
+Review artifacts and validation status are linked from [draft PR #1](https://github.com/dennypdg/OpenPhoneUse/pull/1).
 
-1. **Install the APK.** Open the downloaded file and allow installs from that source when Android asks. It is not on the Play Store. If Android says the app was not installed, uninstall any earlier test build first. Google Play Protect may show "App scan recommended" and then "Harmful app blocked". Google does not say why; OpenPhoneUse asks for strong access, such as accessibility control. Decide for yourself: compare the APK with the `OpenPhoneUse.apk.sha256` file in the release, read the source, or build it yourself. To go ahead, choose the option to install anyway, and leave Play Protect on.
-2. **Turn on control:** **Settings → Accessibility → OpenPhoneUse** → on. On Android 13 and newer, a sideloaded APK usually has this switch greyed out by "restricted settings"; if so, go to **Settings → Apps → OpenPhoneUse → ⋮ (top right) → Allow restricted settings**, then turn it on again.
+1. **TNA review builds:** verify the APK SHA-256 and signing certificate against the generated evidence before installation. Keep Play Protect enabled. If Android or Play Protect blocks installation, stop and investigate the build; do not choose an override or disable protections. Debug builds are for controlled testing only.
+2. **Enable control only through normal Android settings:** Settings → Accessibility → OpenPhoneUse. If Android restricts the service, stop for a device/security review. This hardened branch does not instruct users to bypass restricted settings or device protection.
 3. **Sign in:** in the app's Settings, choose **Continue with ChatGPT** to use your plan, paste an OpenAI, Claude, Grok or Gemini API key, or enter an OpenAI-compatible server under **Other**.
-4. **Ask for something**, for example "Turn on Do Not Disturb" or "Compare the current price of the AirPods Pro 3 at Amazon, Best Buy and Walmart".
+4. **Test an eligible app**, for example open the calculator. Approve its session prompt, then inspect each one-shot action confirmation. Other app and tool requests are refused.
 
 Requirements: Android 11 or newer, and a ChatGPT account or an API key from one of the providers above. To build it yourself, see [Build from source](#build-from-source).
 

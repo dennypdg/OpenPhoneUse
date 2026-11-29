@@ -65,27 +65,9 @@ class AttachmentStore(context: Context) {
      * The screen of the app the user was just in. From inside this app that screen is gone (a capture would show
      * this app), so it is refused while this app is in front; the side-button sheet is the way to it.
      */
-    suspend fun recentScreen(): Result {
-        val service = PhoneUseAccessibilityService.instance ?: return Result.Refused(NEED_SERVICE)
-        val front = try {
-            service.rootInActiveWindow?.packageName?.toString()
-        } catch (e: Exception) {
-            null
-        }
-        if (front == null || front == context.packageName) return Result.Refused(USE_SIDE_BUTTON)
-        val bytes = try {
-            AccessibilityDeviceController().screenshot()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            null
-        } ?: return Result.Refused(tr("Couldn't capture the screen", "화면을 찍지 못했어요"))
-        val attachment = io("screen") {
-            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@io null
-            save(scaled(bitmap))
-        }
-        return if (attachment != null) Result.Added(listOf(attachment)) else Result.Refused(tr("Couldn't capture the screen", "화면을 찍지 못했어요"))
-    }
+    suspend fun recentScreen(): Result = Result.Refused(
+        "TNA: ambil screenshot hanya dalam sesi agent yang disetujui; gunakan pemilih berkas untuk lampiran.",
+    )
 
     /** A text file becomes its text (up to [Attachment.MAX_TEXT_CHARS]); a PDF its first [PDF_PAGES] pages as images. */
     suspend fun importDocument(uri: Uri): Result = withContext(Dispatchers.IO) {

@@ -116,7 +116,7 @@ private fun phoneSources(context: Context): List<PhoneSource> {
         PhoneSource(tr("SMS", "문자"), null, granted(context, Manifest.permission.READ_SMS), ::appDetails)
             .takeIf { Declared.has(context, Manifest.permission.READ_SMS) },
         PhoneSource(tr("Notifications", "알림"), null, listeners.contains(context.packageName + "/")) {
-            open(it, Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+            Unit // TNA: notification collection disabled
         },
         PhoneSource(tr("Photos", "사진"), null, granted(context, photos), ::appDetails),
         PhoneSource(tr("Location", "위치"), if (location) tr("While in use", "쓸 때만") else null, location, ::appDetails),

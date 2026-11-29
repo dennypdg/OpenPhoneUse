@@ -134,15 +134,9 @@ fun rememberCardActionRunner(onPrompt: (String) -> Unit): (CardAction) -> Unit {
     return remember(context, launcher, settingsLauncher) {
         { action ->
             runCardAction(context, action, onRequestPermission = { request ->
-                if (PermissionFlow.settingsPage(request) == PermissionFlow.SettingsPage.NOTIFICATION_LISTENER) {
-                    Toast.makeText(context, tr("Turn on OpenPhoneUse in the list", "목록에서 OpenPhoneUse를 켜 주세요"), Toast.LENGTH_LONG).show()
-                    try {
-                        pendingAccess = request.label
-                        settingsLauncher.launch(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-                    } catch (e: ActivityNotFoundException) {
-                        pendingAccess = null
-                        openPermissionSettings(context, request)
-                    }
+                if (request.permissions.any { it in setOf("android.permission.ACCESS_BACKGROUND_LOCATION", "android.permission.MANAGE_EXTERNAL_STORAGE") } ||
+                    PermissionFlow.settingsPage(request) == PermissionFlow.SettingsPage.NOTIFICATION_LISTENER) {
+                    Toast.makeText(context, "Akses ini dinonaktifkan oleh kebijakan TNA", Toast.LENGTH_SHORT).show()
                 } else if (PermissionFlow.settingsOnly(request)) {
                     openPermissionSettings(context, request)
                 } else {

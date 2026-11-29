@@ -1,5 +1,6 @@
 package com.phoneuse.service
 
+import com.phoneuse.security.MobilePolicy
 import android.graphics.Rect
 import android.graphics.Region
 import android.graphics.RegionIterator
@@ -31,6 +32,11 @@ class AccessibilityTreeReader(private val service: PhoneUseAccessibilityService)
 
     /** As above, with a [budget] that another thread may extend or stop while the read runs. */
     fun snapshot(displayWidth: Int, displayHeight: Int, density: Float, budget: ReadBudget): ScreenSnapshot {
+        // No traversal of denied foreground apps, including side-button suggestion callers.
+        val foreground = service.rootInActiveWindow?.packageName?.toString()
+        if (!MobilePolicy.eligible(foreground)) {
+            return ScreenSnapshot(null, displayWidth, displayHeight, emptyList())
+        }
         val windows = service.windows
         // What each window covers, for the windows below it.
         val covers = windows.map { w -> w.layer to (if (coversBelow(w)) regionRects(w) else emptyList()) }
@@ -52,6 +58,8 @@ class AccessibilityTreeReader(private val service: PhoneUseAccessibilityService)
             val root = w.root ?: continue
             val pkg = root.packageName?.toString()
             val isApp = w.type == AccessibilityWindowInfo.TYPE_APPLICATION
+            // Split-screen and system windows may contain credentials from another app.
+            if (!MobilePolicy.eligible(pkg)) continue
             if (pkg == OWN_PACKAGE) {
                 if (isApp) ownApp = true
                 continue

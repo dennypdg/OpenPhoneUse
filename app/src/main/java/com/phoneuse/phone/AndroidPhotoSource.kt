@@ -25,19 +25,16 @@ import java.time.Instant
 class AndroidPhotoSource(private val context: Context) : PhotoSource {
     private val resolver get() = context.contentResolver
 
-    override val readPermissions: List<String> = when {
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE ->
-            listOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> listOf(Manifest.permission.READ_MEDIA_IMAGES)
-        else -> listOf(Manifest.permission.READ_EXTERNAL_STORAGE)
-    }
+    override val readPermissions: List<String> = if (Build.VERSION.SDK_INT >= 34) {
+        listOf(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
+    } else emptyList()
 
     private fun granted(p: String) = context.checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
 
     // Partial access (Android 14 "selected photos") counts: queries then see only those.
-    override fun canRead() = readPermissions.any { granted(it) } || Environment.isExternalStorageManager()
+    override fun canRead() = readPermissions.any { granted(it) }
 
-    override fun canReadLocation() = granted(Manifest.permission.ACCESS_MEDIA_LOCATION)
+    override fun canReadLocation() = false
 
     override fun rows(from: Instant?, to: Instant?, album: String?, max: Int): List<PhotoRow> {
         val where = ArrayList<String>()
