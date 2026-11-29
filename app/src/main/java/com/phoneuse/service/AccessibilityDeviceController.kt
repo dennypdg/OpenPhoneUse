@@ -428,6 +428,7 @@ class AccessibilityDeviceController(
      * with the blocker letting touches through.
      */
     private suspend fun dispatch(gesture: GestureDescription, ms: Long): Boolean {
+        requireEligibleForeground()
         val s = service()
         val limit = ms.coerceIn(MIN_GESTURE_MS, MAX_GESTURE_MS) + GESTURE_SLACK_MS
         return withTimeoutOrNull(limit) { dispatchUnbounded(s, gesture) } ?: false
@@ -590,6 +591,7 @@ class AccessibilityDeviceController(
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         return withContext(Dispatchers.Default) {
             pm.queryIntentActivities(intent, 0)
+                .filter { MobilePolicy.eligible(it.activityInfo.packageName) }
                 .distinctBy { it.activityInfo.packageName }
                 .map { AppInfo(it.activityInfo.packageName, it.loadLabel(pm).toString()) }
         }

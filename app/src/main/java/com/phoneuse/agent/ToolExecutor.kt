@@ -94,10 +94,11 @@ class ToolExecutor(
     appContext: android.content.Context? = null,
     /** Settings "AI 안전 검사": the acting model's inline risk declaration counts (see [RiskJudge]); false = keywords only. */
     private val inlineRisk: Boolean = false,
+    /** Explicit override supports deterministic JVM policy integration tests. Production passes appContext. */
+    private val hardened: Boolean = appContext != null,
     /** Builds the run's tool modules; tests may add one (see [ToolRegistry] for adding a module for real). */
     registry: (ToolDeps) -> List<ToolModule> = ToolRegistry::modules,
 ) {
-    private val hardened = appContext != null
     private val mobileSession = MobileSession()
     fun revokeMobileSession() = mobileSession.stop()
 
@@ -250,6 +251,7 @@ class ToolExecutor(
 
     /** Every module's offered tools, in registry order (the model prompt; see ToolSpecsPinTest). */
     val specs: List<ToolSpec> = modules.flatMap { m -> m.offered.let { offered -> m.specs.filter { it.name in offered } } }
+        .filter { !hardened || it.name in MobilePolicy.local || it.name in MobilePolicy.screen || it.name in setOf("open_app", "press_key") }
 
     /** [DeviceController.interruptions] when the screen was last read; a newer count makes indices stale. */
     private var seenInterruptions: Int? = null
@@ -311,7 +313,7 @@ class ToolExecutor(
             if (hardened) {
                 val name = call.name
                 if (name == "open_app") {
-                    if (!authorizePackage(args.str("package"))) return error("TNA: aplikasi tidak diizinkan")
+                    if (!authorizePackage(args.str("package") ?: args.str("name")?.let { findPackage(it) })) return error("TNA: aplikasi tidak diizinkan")
                 } else if (name !in MobilePolicy.local && name !in MobilePolicy.screen && name != "press_key") {
                     return error("TNA: tool belum diizinkan; lakukan manual")
                 }
@@ -415,13 +417,13 @@ class ToolExecutor(
         if (hardened) {
             if (tool == "open_uri") throw StepFail("TNA: tautan eksternal diblokir")
             if (tool == "open_app") {
-                if (!authorizePackage(args.str("package"))) throw StepFail("TNA: aplikasi tidak diizinkan")
+                if (!authorizePackage(args.str("package") ?: args.str("name")?.let { findPackage(it) })) throw StepFail("TNA: aplikasi tidak diizinkan")
             } else {
                 val now = readNow()
                 if (!mobileSession.authorized(now.packageName)) throw StepFail("TNA: sesi tidak diizinkan")
                 if (tool == "press_key" && args.str("key") !in setOf("back", "home")) throw StepFail("TNA: tombol sistem diblokir")
                 val node = args.int("index")?.let { now.elements[it] }
-                if (node?.password == true) throw StepFail("TNA: kolom kredensial diblokir")
+                if (node?.password == true || MobilePolicy.credentialField(listOfNotNull(node?.text, node?.hint, node?.contentDescription, args.int("index")?.let { now.fullLabels[it] }).joinToString(" "))) throw StepFail("TNA: kolom kredensial diblokir")
                 if (MobilePolicy.needsApproval(tool, now.text, editable = node?.editable == true, checkable = node?.checkable == true)) {
                     // Exact arguments are visible only in the local human card, never audit logging.
                     if (!gate.confirm(RiskCategory.CHANGE, "Persetujuan sekali: $tool pada ${now.packageName}\n$args")) return null
@@ -992,7 +994,7 @@ class ToolExecutor(
     // ---- non-step tools -----------------------------------------------------------------------
 
     private suspend fun listApps(query: String?): ToolResult {
-        val apps = device.installedApps().filter {
+        val apps = device.installedApps().filter { !hardened || MobilePolicy.eligible(it.packageName) }.filter {
             query.isNullOrBlank() || it.label.contains(query, ignoreCase = true) ||
                 it.packageName.contains(query, ignoreCase = true)
         }

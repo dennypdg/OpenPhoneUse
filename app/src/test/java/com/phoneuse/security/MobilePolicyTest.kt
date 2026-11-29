@@ -36,4 +36,11 @@ class MobilePolicyTest {
         }
         assertFalse(MobilePolicy.needsApproval("scroll", "peta jalan"))
     }
+    @Test fun credentialLabelsAreBlockedWithoutAndroidPasswordFlag() {
+        listOf("Kata sandi", "OTP", "Kode verifikasi", "PIN", "Password").forEach {
+            assertTrue(it, MobilePolicy.credentialField(it))
+        }
+        assertFalse(MobilePolicy.credentialField("Tujuan perjalanan"))
+    }
+
 }

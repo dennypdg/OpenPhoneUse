@@ -15,11 +15,14 @@ object MobilePolicy {
 
     // Structured operation semantics provide the baseline. Language detection can only tighten it.
     val navigation = setOf("scroll", "wait")
-    val local = setOf("finish", "ask_user", "hand_to_user", "update_plan", "recall", "search_conversations", "show_card")
+    val local = setOf("list_apps", "finish", "ask_user", "hand_to_user", "update_plan", "recall", "search_conversations", "show_card")
     val screen = setOf("get_screen", "screenshot", "tap", "long_press", "type_text") + navigation
     private val sensitive = Regex("\\b(kirim|kirimkan|hapus|hapuskan|bayar|pembayaran|transfer|beli|setuju|izinkan|sandi|kata\\s+sandi|pin|otp|kode\\s+verifikasi|masuk|login|send|delete|pay|purchase|confirm|allow)\\b")
     fun sensitiveIndonesian(text: String): Boolean = sensitive.containsMatchIn(
         Normalizer.normalize(text, Normalizer.Form.NFKC).lowercase(Locale.ROOT),
+    )
+    fun credentialField(label: String): Boolean = Regex("\\b(sandi|password|passcode|pin|otp|kode\\s+verifikasi|verification\\s+code)\\b").containsMatchIn(
+        Normalizer.normalize(label, Normalizer.Form.NFKC).lowercase(Locale.ROOT),
     )
     fun needsApproval(tool: String, label: String, password: Boolean = false, editable: Boolean = false, checkable: Boolean = false): Boolean =
         tool !in navigation || password || editable || checkable || sensitiveIndonesian(label)

@@ -8,7 +8,12 @@ FORBIDDEN = {
     'android.permission.ACCESS_BACKGROUND_LOCATION',
     'android.permission.RECEIVE_BOOT_COMPLETED',
     'android.permission.MANAGE_EXTERNAL_STORAGE',
+    'android.permission.READ_EXTERNAL_STORAGE',
+    'android.permission.READ_MEDIA_IMAGES',
+    'android.permission.ACCESS_MEDIA_LOCATION',
     'android.permission.BIND_NOTIFICATION_LISTENER_SERVICE',
+    'android.intent.action.BOOT_COMPLETED',
+    'android.intent.action.LOCKED_BOOT_COMPLETED',
 }
 
 def inspect(xml):
